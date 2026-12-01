@@ -2094,6 +2094,36 @@ document.getElementById('copy-session').addEventListener('click', async () => {
   catch (_) { setNotice(`Session ID：${id}`); }
 });
 
+const forkDialog = document.getElementById('fork-dialog');
+const forkStatus = document.getElementById('fork-status');
+const forkSave = document.getElementById('fork-save');
+const forkCancel = document.getElementById('fork-cancel');
+let forkTarget = null, forkRequest = null, forkSaving = false;
+document.getElementById('fork-session').addEventListener('click', () => {
+  closeMenu();
+  if (!selectedSessionId || forkSaving) return;
+  if (sendingMessage) return setNotice('附件正在发送，请完成后再创建分叉。', true);
+  forkTarget = selectedSessionId; forkRequest = LanTasks.newRequestId(globalThis.crypto);
+  document.getElementById('fork-source').textContent = latestSnapshot?.thread?.name || threadTitle.textContent;
+  forkStatus.textContent = ''; forkSave.disabled = false;
+  forkDialog.showModal(); forkSave.focus();
+});
+forkCancel.addEventListener('click', () => { if (!forkSaving) forkDialog.close(); });
+forkDialog.addEventListener('cancel', event => { if (forkSaving) event.preventDefault(); });
+document.getElementById('fork-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (forkSaving || !forkTarget) return;
+  forkSaving = true; forkSave.disabled = forkCancel.disabled = true;
+  forkStatus.textContent = '正在复制历史并登记新会话，大会话可能需要一些时间…';
+  try {
+    const options = await prepareSharedChange();
+    const result = await mutateForSession('/api/sessions/fork', forkTarget, {request_id: forkRequest, ...options});
+    forkDialog.close(); selectSession(result.session_id); closeSidebar();
+    setNotice('聊天分叉已创建，原会话保持不变。');
+  } catch (error) { forkStatus.textContent = error.message || '创建分叉失败，请重试。'; }
+  finally { forkSaving = false; forkSave.disabled = forkCancel.disabled = false; }
+});
+
 // Capture the session at dialog open: switching tabs must never change the target.
 const renameDialog = document.getElementById('rename-dialog');
 const renameInput = document.getElementById('rename-name');

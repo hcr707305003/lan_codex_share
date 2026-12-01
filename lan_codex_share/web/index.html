@@ -141,6 +141,7 @@
               <button type="button" id="export-session">导出会话迁移包</button>
               <button type="button" id="import-session">导入会话迁移包</button>
               <button type="button" id="rename-session"><svg><use href="#i-edit"></use></svg><span>重命名</span></button>
+              <button type="button" id="fork-session"><svg><use href="#i-copy"></use></svg><span>创建聊天分叉</span></button>
               <button type="button" id="copy-session"><svg><use href="#i-copy"></use></svg><span>复制 Session ID</span></button>
               <button type="button" id="resync"><svg><use href="#i-refresh"></use></svg><span>重新同步</span></button>
               <button type="button" id="release-session" class="warning"><svg><use href="#i-unlink"></use></svg><span>移出共享并释放</span></button>
@@ -328,6 +329,15 @@
       <p>未勾选时保留原 ID，同 ID 会话不会覆盖。导入后加入共享列表，所有能访问此 Share 的用户都可见。原生客户端可能需要刷新或重新打开项目。</p>
       <p id="migration-error" role="alert"></p>
       <footer><button type="button" id="migration-close">关闭</button><button type="submit" id="migration-submit" disabled>导入并加入共享</button></footer>
+    </form>
+  </dialog>
+  <dialog id="fork-dialog" class="task-dialog" aria-labelledby="fork-title">
+    <form id="fork-form">
+      <h2 id="fork-title">创建聊天分叉</h2>
+      <p id="fork-source"></p>
+      <p>复制当前完整聊天历史到同一项目的新会话，名称加“（分叉）”。创建后加入共享任务，并可在 Codex 客户端继续。原会话保持不变；请先等待任务和队列完成。</p>
+      <p id="fork-status" class="task-message" role="status"></p>
+      <footer><button id="fork-cancel" type="button">取消</button><button id="fork-save" class="task-primary" type="submit">创建并打开</button></footer>
     </form>
   </dialog>
   <dialog id="rename-dialog" class="task-dialog" aria-labelledby="rename-title">

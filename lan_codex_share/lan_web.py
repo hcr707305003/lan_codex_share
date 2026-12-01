@@ -731,6 +731,14 @@ class LanRequestHandler(BaseHTTPRequestHandler):
                     return
                 self._json(HTTPStatus.OK, result)
                 return
+            if path == '/api/sessions/fork':
+                migration = getattr(self.app.service, 'migration', None)
+                if migration is None:
+                    raise ValueError('当前服务不支持创建聊天分叉，请更新并重启 Share')
+                result = migration.fork(payload.get('session_id'), payload.get('request_id'),
+                                        payload.get('confirm_selected') is True)
+                self._json(HTTPStatus.OK, result)
+                return
             if path == '/api/migration/export':
                 migration = getattr(self.app.service, 'migration', None)
                 if migration is None:

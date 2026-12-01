@@ -154,7 +154,43 @@ class SessionMigration:
         manifest, _ = unpack(data)
         return {k: manifest[k] for k in ('id', 'name', 'cwd')}
 
-    def restore(self, data, project, *, as_copy=False):
+    def fork(self, source, request_id, confirmed=False):
+        from copy import deepcopy
+        from .session_tasks import session_id
+
+        sid, rid = session_id(source), session_id(request_id)
+        with self.tasks._lock:
+            self.tasks._check()
+            if sid not in self.tasks.shared_ids():
+                raise ValueError('只能分叉共享任务中的会话')
+            record = self.tasks._state['requests'].get(rid)
+            if record:
+                if record.get('kind') != 'fork' or record.get('source') != sid:
+                    raise ValueError('分叉请求与来源会话不一致')
+                if not record.get('session_id'):
+                    raise ValueError('分叉结果不确定，请在已有会话中检查；不会自动重复创建')
+                return self.tasks.add(record['session_id'], confirmed)
+            if self.tasks.config_store:
+                with self.tasks.config_store.mutation(self.tasks.shared_ids(), confirmed):
+                    pass
+            if len(self.tasks._state['requests']) >= 10000:
+                raise ValueError('创建记录已达上限，请维护共享列表文件')
+            project = str(Path(self.tasks._read(sid)['cwd']).resolve())
+            package = self.export(sid)
+            try:
+                data = deepcopy(self.tasks._state)
+                data['requests'][rid] = {'kind': 'fork', 'source': sid, 'project': project, 'status': 'pending'}
+                self.tasks._write(data)
+                result = self.restore(package, project, as_copy=True, copy_suffix='（分叉）')
+                data = deepcopy(self.tasks._state)
+                data['requests'][rid].update(status='created', session_id=result['session_id'])
+                self.tasks._state = data
+                self.tasks._write(data)
+                return result
+            finally:
+                package.unlink(missing_ok=True)
+
+    def restore(self, data, project, *, as_copy=False, copy_suffix='（副本）'):
         if type(as_copy) is not bool:
             raise ValueError('导入模式无效')
         manifest, rows = unpack(data)
@@ -162,7 +198,7 @@ class SessionMigration:
             raise ValueError('请选择目标电脑已有项目目录；请先在 Codex 中打开该项目')
         cwd = str(Path(project).resolve())
         sid = str(uuid4()) if as_copy else manifest['id']
-        name = (manifest['name'][:95] + '（副本）') if as_copy else manifest['name']
+        name = (manifest['name'][:95] + copy_suffix) if as_copy else manifest['name']
         with self.lock:
             # Refuse ambiguous read errors instead of treating them as absence.
             existing = self.tasks.client.list_threads(max_items=10000)
