@@ -27,6 +27,16 @@ if __name__ == '__main__':
             archive.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
             archive.writestr('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>hello</w:t></w:r></w:p></w:body></w:document>')
         assert extract_isolated(docx)['text'] == 'hello'
+        assert run_archive(str(docx), 'word')['content'] == 'hello'
+        from lan_codex_share.archive_preview import ArchiveError
+        invalid_doc = root / 'invalid.doc'
+        invalid_doc.write_bytes(b'not a Word file')
+        try:
+            run_archive(str(invalid_doc), 'word')
+        except ArchiveError as exc:
+            assert 'DOC' in str(exc)
+        else:
+            raise AssertionError('Invalid DOC should retain a download fallback')
         writer = PdfWriter()
         page = writer.add_blank_page(width=200, height=200)
         font = DictionaryObject({NameObject('/Type'): NameObject('/Font'), NameObject('/Subtype'): NameObject('/Type1'), NameObject('/BaseFont'): NameObject('/Helvetica')})
@@ -59,4 +69,4 @@ if __name__ == '__main__':
         assert run_archive(str(bundle), 'preview', version=version, member=0)['content'] == 'hello'
         assert run_archive(str(bundle), 'download', version=version, member=1)['data'] == docx.read_bytes()
         assert run_archive(str(bundle), 'preview', version=version, member=2)['rows'] == [['4']]
-    print('MD/DOCX/PDF extraction and isolated ZIP roundtrip PASS')
+    print('MD/DOCX/PDF extraction, Word preview and isolated ZIP roundtrip PASS')

@@ -722,8 +722,9 @@ async function openFilePreview(reference) {
       if (requestId !== previewRequestId) return;
       filePreviewTitle.textContent = data.name || filename;
       filePreviewPath.textContent = `${reference.documentId ? '上传附件' : data.relativePath || reference.path} · ${formatBytes(data.size)}`;
+      const isWordDocument = data.kind === 'document' || (reference.documentId && /\.docx$/i.test(data.name || filename));
       if (data.encodingWarning) filePreviewBody.append(previewWarning('文件不是有效 UTF-8，无法解码的字节已替换显示。'));
-      if (data.warning) filePreviewBody.append(previewWarning(data.warning));
+      if (data.warning && data.kind !== 'download' && !isWordDocument) filePreviewBody.append(previewWarning(data.warning));
       if (data.kind === 'archive') {
         setFileDownload(reference);
         archiveViewer = ArchivePreview.createArchivePreview({container: filePreviewBody,
@@ -752,7 +753,23 @@ async function openFilePreview(reference) {
         }
         table.append(tbody); scroll.append(table); filePreviewBody.append(scroll);
       } else if (data.kind === 'download') {
-        filePreviewBody.append(previewWarning('此文件不支持在线预览，请点击右上角下载按钮保存原文件。'));
+        const card = el('section', 'file-download-card');
+        card.append(el('span', 'file-format-badge', (data.name || filename).split('.').pop().toUpperCase()),
+          el('h3', '', '下载后查看完整文件'),
+          el('p', '', data.warning || '此格式暂不支持在线预览，可下载到本机使用对应应用打开。'));
+        const download = el('a', 'file-download-action', '下载原文件');
+        download.href = reference.documentId ? documentEndpoint(reference) : fileDownloadEndpoint(reference.path);
+        download.download = data.name || filename;
+        card.append(download, el('small', '', '也可使用右上角下载按钮，原文件内容不会改变。'));
+        filePreviewBody.append(card);
+      } else if (isWordDocument) {
+        const reader = el('article', 'word-reader');
+        const header = el('header', 'word-reader-heading');
+        header.append(el('span', 'file-format-badge', (data.name || filename).split('.').pop().toUpperCase()),
+          el('span', '', '正文预览'));
+        reader.append(header, el('p', 'word-reader-note', data.warning || '正文阅读预览；完整排版请下载原文件。'),
+          el('div', 'word-reader-content', data.content || ''));
+        filePreviewBody.append(reader);
       } else if (data.kind === 'markdown') {
         const markdown = renderMarkdown(data.content || '');
         markdown.classList.add('file-markdown');

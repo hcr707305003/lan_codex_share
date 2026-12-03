@@ -28,6 +28,14 @@ def _child(path, action, options, output, sender):
         elif action == 'spreadsheet':
             from .spreadsheet_reader import read_spreadsheet
             result = dict(kind='spreadsheet', **read_spreadsheet(path, options['sheet']))
+        elif action == 'word':
+            from .word_preview import read_word
+            try:
+                result = read_word(path)
+            except ValueError as exc:
+                raise ArchiveError(str(exc)) from exc
+            except Exception as exc:
+                raise ArchiveError('Word 文档损坏或格式暂不支持，请下载原文件查看') from exc
         else:
             raise ArchiveError('压缩包操作无效')
         if 'data' in result:

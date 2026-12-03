@@ -422,6 +422,13 @@ class LanRequestHandler(BaseHTTPRequestHandler):
         except WorkspaceFileError as exc:
             self._error(exc.status, str(exc))
             return
+        if preview.path.suffix.lower() in {'.doc', '.docx'}:
+            try:
+                result = run_archive(str(preview.path), 'word')
+            except ArchiveError as exc:
+                result = {'kind': 'download', 'warning': str(exc)}
+            self._json(HTTPStatus.OK, {**preview.json_value(), **result})
+            return
         if preview.path.suffix.lower() == '.xlsx':
             try:
                 sheet = int(parse_qs(urlsplit(self.path).query).get('sheet', ['0'])[0])

@@ -58,10 +58,11 @@ test('preview and download routes stay bound to captured Session; workspace rout
   assert.equal(c.filePreviewDownload.href, '/api/files/download?path=C%3A%2Fdemo.md');
 });
 
-test('DOCX and TXT render inert text, not HTML or Markdown', async () => {
+test('DOCX reader renders inert text, not HTML or Markdown', async () => {
   const c = setup();
   await c.openFilePreview(reference);
-  assert.equal(all(c.filePreviewBody, 'pre')[0].textContent, '<script>bad()</script>\nA\tB');
+  assert.equal(all(c.filePreviewBody, 'article').length, 1);
+  assert.equal(all(c.filePreviewBody, 'article')[0].children.at(-1).textContent, '<script>bad()</script>\nA\tB');
   assert.equal(all(c.filePreviewBody, 'script').length, 0);
   assert.match(c.filePreviewBody.textContent, /原始版式/);
 });
@@ -74,6 +75,25 @@ test('uploaded HTML source stays literal and never creates script, image or fram
   assert.equal(all(c.filePreviewBody, 'pre')[0].textContent, html);
   for (const tag of ['h1', 'script', 'img', 'iframe']) assert.equal(all(c.filePreviewBody, tag).length, 0);
   assert.equal(c.filePreviewDownload.href, '/api/documents/id?session_id=s');
+});
+
+test('workspace DOC uses a readable document view without interpreting embedded markup', async () => {
+  const c = setup();
+  c.fetch = async () => jsonResponse({name: '接口.doc', kind: 'document', content: '正文\n<script>bad()</script>', warning: '正文阅读预览'});
+  await c.openFilePreview({path: 'F:/接口.doc'});
+  const article = all(c.filePreviewBody, 'article')[0];
+  assert.equal(article.children.at(-1).textContent, '正文\n<script>bad()</script>');
+  assert.equal(all(article, 'script').length, 0);
+  assert.match(c.filePreviewDownload.href, /api\/files\/download/);
+});
+
+test('unreadable Word has a direct download action and displays the parsing reason', async () => {
+  const c = setup();
+  c.fetch = async () => jsonResponse({kind: 'download', name: '加密.doc', warning: '加密 Word 文档无法预览'});
+  await c.openFilePreview({path: 'F:/加密.doc'});
+  assert.match(c.filePreviewBody.textContent, /加密 Word/);
+  assert.equal(all(c.filePreviewBody, 'a')[0].href, c.filePreviewDownload.href);
+  assert.equal(all(c.filePreviewBody, 'a')[0].download, '加密.doc');
 });
 
 test('uploaded Excel switches sheets inside the captured session and downloads the original', async () => {
@@ -135,7 +155,7 @@ test('late JSON cannot replace a new preview or reopen a closed panel', async ()
   await c.openFilePreview({...reference, documentId: 'new'});
   resolve({kind: 'text', content: 'old'});
   await old;
-  assert.equal(c.filePreviewBody.textContent, 'new');
+  assert.match(c.filePreviewBody.textContent, /new$/);
   c.fetch = async () => ({...jsonResponse({}), json: () => new Promise(done => { resolve = done; })});
   const pending = c.openFilePreview(reference);
   await new Promise(setImmediate);
