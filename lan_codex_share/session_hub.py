@@ -263,7 +263,7 @@ class LanSessionHub:
                         service.close()
                     except Exception:
                         pass
-                message = f"无法加载 Session {selected}：{exc}"
+                message = f"无法加载 Session {selected}：{str(exc).strip() or type(exc).__name__}"
                 with self._lock:
                     self._session_errors[selected] = message
                 self._broadcast()
@@ -295,9 +295,24 @@ class LanSessionHub:
         with self._lock:
             error = self._session_errors.get(selected)
             service = self._services_by_id.get(selected) if error is not None else None
-        if service is None:
-            selected, service = self._service(session_id)
-        snapshot = service.snapshot() if history_limit is None else service.snapshot(history_limit=history_limit, before=before)
+        if service is None and error is None:
+            try:
+                selected, service = self._service(session_id)
+            except ValueError:
+                with self._lock:
+                    error = self._session_errors.get(selected)
+                if error is None:
+                    raise
+        if service is not None:
+            snapshot = service.snapshot() if history_limit is None else service.snapshot(history_limit=history_limit, before=before)
+        else:
+            with self._lock:
+                metadata = dict(self._added_by_id.get(selected) or self._catalog_by_id.get(selected) or {})
+                version = self._version
+            snapshot = {'thread_id': selected, 'version': version, 'queue_size': 0,
+                        'thread': {'id': selected, 'name': metadata.get('name') or selected,
+                                   'cwd': metadata.get('cwd'), 'turns': []},
+                        'pending': [], 'model_catalog': [], 'model_settings': {}}
         if error is not None:
             snapshot.update(connection='disconnected', status='reconnecting', last_error=error)
         snapshot['thread'] = dict(snapshot.get('thread') or {})

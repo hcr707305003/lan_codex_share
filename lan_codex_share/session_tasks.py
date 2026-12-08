@@ -190,6 +190,11 @@ class SessionTasks:
             if sid in self.shared_ids():
                 return {'session_id': sid, 'already_shared': True}
             entry = self._read(sid)
+            if hasattr(self.client, 'check_thread_history'):
+                try:
+                    self.client.check_thread_history(sid)
+                except Exception as exc:
+                    raise ValueError(str(exc).strip() or type(exc).__name__) from exc
             return self._persist_entry(entry, confirmed)
 
     def _persist_entry(self, entry, confirmed=False):

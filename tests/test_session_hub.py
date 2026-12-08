@@ -70,6 +70,36 @@ def test_hub_selects_and_routes_independent_sessions():
     assert first.closed and second.closed
 
 
+def test_lazy_session_failure_keeps_navigation_and_does_not_retry_on_every_snapshot(tmp_path):
+    class Broken(FakeSessionService):
+        def start(self):
+            raise ValueError('invalid paginated history lineage')
+    attempts = []
+    hub = LanSessionHub([FakeSessionService('good', 'Good')])
+    def factory(metadata):
+        service = Broken(metadata['id'], metadata['name'])
+        attempts.append(service)
+        return service
+    hub.configure_tasks(None, factory)
+    hub.start()
+    try:
+        hub.register_session({'id': 'bad', 'name': 'Broken source', 'cwd': str(tmp_path)})
+        for _ in range(3):
+            snapshot = hub.snapshot('bad')
+            assert snapshot['thread_id'] == 'bad'
+            assert snapshot['thread']['name'] == 'Broken source'
+            assert snapshot['connection'] == 'disconnected'
+            assert 'lineage' in snapshot['last_error']
+            assert len(snapshot['sessions']) == 2
+            assert snapshot['sessions'][1]['connection'] == 'error'
+        assert len(attempts) == 1 and attempts[0].closed
+        assert hub.submit('good', 'hello', [], 'test') == 'message-good'
+        hub.remove_shared('bad', 'test', lambda: None, ['good'])
+        assert hub.thread_ids == ('good',)
+    finally:
+        hub.close()
+
+
 def test_static_hub_can_register_lazy_session_without_expanding_preview_roots(tmp_path):
     first = FakeSessionService('session-a', 'Alpha')
     added = []
@@ -344,8 +374,9 @@ def test_catalog_hub_isolates_session_load_failures(tmp_path):
     hub = LanSessionHub(catalog_client=catalog, service_factory=factory, refresh_seconds=3600)
     hub.start()
     try:
-        with pytest.raises(ValueError, match="无法加载 Session"):
-            hub.snapshot("broken")
+        failed = hub.snapshot("broken")
+        assert '无法加载 Session' in failed['last_error']
+        assert len(failed['sessions']) == 2
         assert hub.snapshot("working")["thread_id"] == "working"
         broken = next(item for item in hub.session_summaries() if item["thread_id"] == "broken")
         assert broken["connection"] == "error"

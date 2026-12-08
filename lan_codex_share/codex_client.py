@@ -171,6 +171,12 @@ class CodexClient:
                     return str(resumed)
             except JsonRpcError as exc:
                 if self.strict_resume:
+                    if 'invalid paginated history lineage' in exc.message.lower():
+                        raise CodexClientError(
+                            f'会话 {thread_id} 的 Codex 原生分页历史引用无效，无法恢复。'
+                            '请在 Codex 客户端检查该会话或创建可用分叉；'
+                            'Share 未改写原生历史，其他共享会话不受影响。'
+                        ) from exc
                     if "active writer" in exc.message.lower():
                         raise CodexClientError(
                             f"目标 Session {thread_id} 正被旧 Codex/VS Code 写入端占用。"
@@ -436,6 +442,16 @@ class CodexClient:
                 raise CodexClientError('当前 Codex 不支持会话重命名，请升级 Codex') from exc
             raise CodexClientError('Codex 拒绝重命名，请稍后重试') from exc
         return name
+
+    def check_thread_history(self, thread_id: str) -> None:
+        self.start()
+        try:
+            self.rpc.request('thread/turns/list', {'threadId': thread_id,
+                'itemsView': 'notLoaded', 'limit': 1}, timeout=30)
+        except JsonRpcError as exc:
+            if exc.code == -32601:
+                return  # Older servers cannot preflight paginated history.
+            raise CodexClientError(f'该会话的原生历史无法读取，尚未加入共享：{exc.message}') from exc
 
     def read_thread_metadata(self, thread_id: str) -> dict[str, Any]:
         self.start()

@@ -51,6 +51,19 @@ def test_add_persists_without_creating_or_leaking_body(tmp_path):
     assert tasks.add(sid)["already_shared"]
 
 
+def test_add_rejects_invalid_history_before_persisting(tmp_path):
+    tasks, client, entries = setup(tmp_path)
+    sid = client.threads[0]['id']
+    def check(value):
+        assert value == sid
+        raise ValueError('invalid paginated history lineage')
+    client.check_thread_history = check
+    with pytest.raises(ValueError, match='lineage'):
+        tasks.add(sid)
+    assert not entries
+    assert not tasks.path.exists()
+
+
 def test_candidates_are_bounded_cached_and_read_only(tmp_path):
     tasks, client, entries = setup(tmp_path)
     client.threads *= 1

@@ -43,6 +43,20 @@ def test_startup_reads_all_pages_and_never_requests_full_history(tmp_path):
     assert thread['turns'][0]['items'][0]['text'] == 'old'
 
 
+def test_preflight_is_read_only_and_resume_reports_invalid_native_lineage(tmp_path):
+    calls = []
+    class RPC:
+        def request(self, method, params, **kwargs):
+            calls.append((method, params))
+            raise JsonRpcError(-32600, 'invalid paginated history lineage: cutoff byte offset is past the end of source rollout')
+    client = client_with_rpc(tmp_path, RPC())
+    with pytest.raises(CodexClientError, match='尚未加入共享'):
+        client.check_thread_history('fixed')
+    assert calls == [('thread/turns/list', {'threadId':'fixed', 'itemsView':'notLoaded', 'limit':1})]
+    with pytest.raises(CodexClientError, match='原生分页历史引用无效'):
+        client.ensure_thread()
+
+
 def test_legacy_pagination_falls_back_only_when_method_is_missing(tmp_path):
     class RPC:
         def request(self, method, params, timeout=30):
