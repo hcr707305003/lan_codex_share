@@ -142,6 +142,7 @@
               <button type="button" id="import-session">导入会话迁移包</button>
               <button type="button" id="rename-session"><svg><use href="#i-edit"></use></svg><span>重命名</span></button>
               <button type="button" id="fork-session"><svg><use href="#i-copy"></use></svg><span>创建聊天分叉</span></button>
+              <button type="button" id="compact-session"><svg><use href="#i-copy"></use></svg><span>压缩会话上下文</span></button>
               <button type="button" id="copy-session"><svg><use href="#i-copy"></use></svg><span>复制 Session ID</span></button>
               <button type="button" id="resync"><svg><use href="#i-refresh"></use></svg><span>重新同步</span></button>
               <button type="button" id="release-session" class="warning"><svg><use href="#i-unlink"></use></svg><span>移出共享并释放</span></button>
@@ -338,6 +339,15 @@
       <p>复制当前完整聊天历史到同一项目的新会话，名称加“（分叉）”。创建后加入共享任务，并可在 Codex 客户端继续。原会话保持不变；请先等待任务和队列完成。</p>
       <p id="fork-status" class="task-message" role="status"></p>
       <footer><button id="fork-cancel" type="button">取消</button><button id="fork-save" class="task-primary" type="submit">创建并打开</button></footer>
+    </form>
+  </dialog>
+  <dialog id="compact-dialog" class="task-dialog" aria-labelledby="compact-title">
+    <form id="compact-form">
+      <h2 id="compact-title">压缩当前会话上下文</h2>
+      <p id="compact-source"></p>
+      <p>调用 Codex 原生压缩，减轻后续任务的上下文负担。已有聊天记录保留，历史文件体积不保证变小；大历史启动使用分页读取优化。请先等待当前任务和队列结束。</p>
+      <p id="compact-status" class="task-message" role="status"></p>
+      <footer><button id="compact-cancel" type="button">取消</button><button id="compact-save" class="task-primary" type="submit">开始压缩</button></footer>
     </form>
   </dialog>
   <dialog id="rename-dialog" class="task-dialog" aria-labelledby="rename-title">

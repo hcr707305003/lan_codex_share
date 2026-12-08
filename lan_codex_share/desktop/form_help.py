@@ -10,6 +10,7 @@ FIELD_HELP = {
         'port': '浏览器访问 Share 的本地端口；保存变更会尝试同步匹配的隧道回源。',
         'app_server_port': '本机 Codex App Server 通信端口，不是网页端口；必须与 Web 端口不同。',
         'session_ids': '指定会话仅共享列表；共享全部会发现所有可共享会话；自动单会话复用或创建一个会话。',
+        'session_init_workers': '会话初始化并行上限，默认 4，1 为串行；等待加载结束才开放网页，重启 Share 生效。',
         'permission_mode': '控制 Codex 的文件访问范围：只读、工作区可写或完全权限；完全权限可操作工作区外文件。',
         'password': '访问共享网页时的登录密码；留空不要求登录，请勿无密码开放公网。',
         'notify_on_task_complete': '任务结束后在网页显示需手动关闭的提示；默认关闭，不是系统通知。',

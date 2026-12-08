@@ -31,6 +31,7 @@ TEMPLATES = {
 FIELDS = {
     'lan': [('workspace', '工作目录', 'workspace'), ('host', '监听地址', 'str'), ('port', 'Web 端口', 'int'),
             ('app_server_port', 'App Server 端口', 'int'), ('session_ids', 'Session 共享范围', 'sessions'),
+            ('session_init_workers', '会话初始化线程数', 'int'),
             ('permission_mode', '权限', 'permission'), ('password', '项目密码', 'secret'),
             ('notify_on_task_complete', '任务结束提示', 'checkbox'),
             ('preview_roots', '预览目录', 'directories'), ('cloudflare_origin', 'Cloudflare 入口', 'str'), ('frp_origin', 'FRP 入口', 'str')],
@@ -307,6 +308,8 @@ class ConfigPage(QWidget):
                 parts = parts[1:]
             for part in parts:
                 value = value.get(part) if isinstance(value, dict) else None
+            if self.kind == 'lan' and key == 'session_init_workers' and value is None:
+                value = 4
             if kind == 'proxy_name':
                 existing = [p.get('name', '') for p in data.get('proxies', []) if isinstance(p, dict) and isinstance(p.get('name', ''), str)]
                 editor = ProxyNameEditor(str(value) if value is not None else '', existing)

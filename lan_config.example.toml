@@ -3,6 +3,8 @@ workspace = "../workspace"
 # 网页增删时会确认固定为 selected，并写回此配置。旧配置未写 session_mode 时维持原语义。
 session_mode = "all"
 session_ids = []
+# 启动时初始化共享会话的最大并行线程数；1 为串行，默认 4，等待全部初始化结束才开放网页。
+session_init_workers = 4
 permission_mode = "danger-full-access"
 # 留空时不需要密码；设置非空字符串后，访问网页必须先登录。
 password = ""

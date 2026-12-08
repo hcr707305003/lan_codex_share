@@ -82,6 +82,11 @@ for line in sys.stdin:
             "status": {"type": "idle"},
             "turns": [{"id": "turn-history", "status": "completed", "items": [{"id": "history-answer", "type": "agentMessage", "text": "history"}]}] if params.get("includeTurns") else [],
         }}})
+    elif method == "thread/turns/list":
+        send({"id": request_id, "result": {"data": [
+            {"id": "turn-history", "status": "completed", "items": [
+                {"id": "history-answer", "type": "agentMessage", "text": "history"}]}],
+            "nextCursor": None}})
     elif method == "thread/list":
         send({"id": request_id, "result": {
             "data": [{

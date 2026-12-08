@@ -14,6 +14,7 @@ import shutil
 import socket
 import sys
 import threading
+import time
 
 import psutil
 
@@ -144,7 +145,9 @@ def _chat_service(
         strict_resume=True,
         sandbox_mode=config.permission_mode,
     )
-    return LanChatService(codex, projection, logging.getLogger(logger_name), document_store=document_store)
+    service = LanChatService(codex, projection, logging.getLogger(logger_name), document_store=document_store)
+    service.thread_id = session_id
+    return service
 
 
 def _build_session_hub(config, runtime: Path, image_store: ImageStore, document_store=None) -> LanSessionHub:
@@ -231,7 +234,8 @@ def _initial_session_hub(config, runtime: Path, image_store: ImageStore, documen
         )
         for index, session_id in enumerate(configured_sessions, start=1)
     ]
-    return LanSessionHub(services, logging.getLogger("lan.sessions"))
+    return LanSessionHub(services, logging.getLogger("lan.sessions"),
+                         session_init_workers=config.session_init_workers)
 
 
 def run(config_path: str | Path, *, stop_event=None, on_ready=None, on_owned=None) -> int:
@@ -294,7 +298,10 @@ def run(config_path: str | Path, *, stop_event=None, on_ready=None, on_owned=Non
                     logging.warning('无法记录本地实例信息；桌面客户端将仅使用实时进程信息识别 Share')
                 if on_owned is not None:
                     on_owned(app_server._owned_processes)
+                started = time.monotonic()
+                logging.info('正在初始化共享会话（最多 %s 个线程并行）…', config.session_init_workers)
                 hub.start()
+                logging.info('共享会话初始化结束：%.2f 秒', time.monotonic() - started)
                 server = app.create_server(config.host, config.port)
                 actual_port = int(server.server_address[1])
                 print("=" * 72)

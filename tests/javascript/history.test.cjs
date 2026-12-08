@@ -46,6 +46,13 @@ test('first page renders 20 turns and streaming only updates changed turn', () =
   assert.equal(root.children[1], old);
 });
 
+test('failed session shows its reason instead of claiming there are no messages', () => {
+  const {view} = fixture();
+  view.update({...page(0, 0), last_error:'thread/resume 超时'});
+  assert.match(view.label.textContent, /thread\/resume 超时/);
+  assert.doesNotMatch(view.label.textContent, /还没有消息/);
+});
+
 test('prepend preserves reading position and retains existing node identity', async () => {
   const {view, root} = fixture();
   view.update(page()); root.scrollTop = 250;

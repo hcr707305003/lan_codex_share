@@ -160,8 +160,8 @@ class CodexClient:
             try:
                 result = self.rpc.request(
                     "thread/resume",
-                    {"threadId": thread_id, **self._thread_params()},
-                    timeout=60,
+                    {"threadId": thread_id, **self._thread_params(), "excludeTurns": True},
+                    timeout=120,
                 )
                 thread = (result or {}).get("thread", {})
                 resumed = thread.get("id")
@@ -312,14 +312,69 @@ class CodexClient:
         assert self.rpc is not None
         result = self.rpc.request(
             "thread/read",
-            {"threadId": thread_id, "includeTurns": include_turns},
+            {"threadId": thread_id, "includeTurns": False},
             timeout=60,
         )
         thread = (result or {}).get("thread")
         if not isinstance(thread, dict) or not thread.get("id"):
             raise CodexClientError("Codex thread/read 返回无效")
+        if include_turns:
+            thread = dict(thread, turns=self._read_turn_pages(thread_id))
         self._apply_thread_status(thread)
         return thread
+
+    def _read_turn_pages(self, thread_id: str) -> list[dict[str, Any]]:
+        """Hydrate all persisted turns without a single unbounded RPC response."""
+        turns, seen_ids, cursors = [], set(), set()
+        cursor = None
+        while True:
+            params = {'threadId': thread_id, 'itemsView': 'full',
+                      'sortDirection': 'asc', 'limit': 20}
+            if cursor is not None:
+                params['cursor'] = cursor
+            try:
+                page = self.rpc.request('thread/turns/list', params, timeout=120)
+            except JsonRpcError as exc:
+                if exc.code != -32601 or cursor is not None:
+                    raise
+                # Older Codex builds have no turns pagination API.
+                result = self.rpc.request('thread/read',
+                    {'threadId': thread_id, 'includeTurns': True}, timeout=120)
+                thread = (result or {}).get('thread')
+                if not isinstance(thread, dict) or thread.get('id') != thread_id or not isinstance(thread.get('turns'), list):
+                    raise CodexClientError('Codex 旧版历史读取返回无效')
+                return thread['turns']
+            if not isinstance(page, dict) or not isinstance(page.get('data'), list):
+                raise CodexClientError('Codex 历史分页返回无效')
+            for turn in page['data']:
+                tid = turn.get('id') if isinstance(turn, dict) else None
+                if not isinstance(tid, str) or not tid or tid in seen_ids:
+                    raise CodexClientError('Codex 历史分页包含重复或无效轮次')
+                seen_ids.add(tid)
+                turns.append(turn)
+            self.logger.info('Session %s 历史已读取 %s 轮', thread_id, len(turns))
+            cursor = page.get('nextCursor')
+            if cursor is None:
+                return turns
+            if not isinstance(cursor, str) or not cursor or cursor in cursors:
+                raise CodexClientError('Codex 历史分页游标无效')
+            cursors.add(cursor)
+
+    def compact_thread(self) -> None:
+        self.start()
+        thread_id = self.state.thread_id
+        if not thread_id:
+            raise CodexClientError('会话尚未连接')
+        self._set_thread_busy(True)
+        try:
+            self.rpc.request('thread/compact/start', {'threadId': thread_id}, timeout=30)
+        except JsonRpcError as exc:
+            self._set_thread_busy(False)
+            if exc.code == -32601:
+                raise CodexClientError('当前 Codex 不支持原生上下文压缩，请升级 Codex') from exc
+            raise CodexClientError(f'Codex 拒绝压缩：{exc.message}') from exc
+        except Exception as exc:
+            raise CodexClientError(f'压缩请求结果未确认：{str(exc) or type(exc).__name__}；请查看会话状态后再操作') from exc
 
     def list_models(self) -> list[dict[str, Any]]:
         self.start()
@@ -547,6 +602,8 @@ class CodexClient:
             return
         if method == "thread/settings/updated":
             self._capture_thread_settings(params.get("threadSettings"))
+        if method == 'thread/status/changed':
+            self._apply_thread_status(params)
         for handler in list(self._notification_handlers):
             try:
                 handler(method, params)

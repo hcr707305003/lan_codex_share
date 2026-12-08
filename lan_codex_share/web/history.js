@@ -141,7 +141,8 @@ class HistoryTimeline {
     this.more.textContent = '重试加载历史';
     this.more.setAttribute('aria-busy', String(this.loading));
     this.recent.hidden = entries.length <= 20;
-    const count = entries.length ? `已加载 ${entries.length} / ${this.latest?.history?.total ?? entries.length} 轮` : '这个 Session 还没有消息。';
+    const count = entries.length ? `已加载 ${entries.length} / ${this.latest?.history?.total ?? entries.length} 轮`
+      : this.latest?.last_error ? `会话加载失败：${this.latest.last_error}` : '这个 Session 还没有消息。';
     this.label.textContent = this.loading ? `正在加载更早消息… · ${count}`
       : this.failed ? `历史加载失败 · ${count}`
       : this.before ? `上滑加载更早消息 · ${count}` : count;

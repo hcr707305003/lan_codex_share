@@ -2142,6 +2142,35 @@ document.getElementById('fork-form').addEventListener('submit', async event => {
 });
 
 // Capture the session at dialog open: switching tabs must never change the target.
+const compactDialog = document.getElementById('compact-dialog');
+const compactSave = document.getElementById('compact-save');
+const compactCancel = document.getElementById('compact-cancel');
+const compactStatus = document.getElementById('compact-status');
+let compactTarget = null, compactSaving = false;
+document.getElementById('compact-session').addEventListener('click', () => {
+  closeMenu();
+  if (!selectedSessionId || compactSaving) return;
+  compactTarget = selectedSessionId;
+  document.getElementById('compact-source').textContent = latestSnapshot?.thread?.name || threadTitle.textContent;
+  compactStatus.textContent = '';
+  compactDialog.showModal(); compactCancel.focus();
+});
+compactCancel.addEventListener('click', () => { if (!compactSaving) compactDialog.close(); });
+compactDialog.addEventListener('cancel', event => { if (compactSaving) event.preventDefault(); });
+document.getElementById('compact-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (compactSaving || !compactTarget) return;
+  const target = compactTarget;
+  compactSaving = true; compactSave.disabled = compactCancel.disabled = true;
+  compactStatus.textContent = '正在请求 Codex 压缩上下文…';
+  try {
+    await mutateForSession('/api/session/compact', target);
+    compactDialog.close();
+    if (selectedSessionId === target) { setNotice('已请求压缩，进度将由 Codex 实时同步。'); await refresh(); }
+  } catch (error) { compactStatus.textContent = error.message || '压缩请求失败'; }
+  finally { compactSaving = false; compactSave.disabled = compactCancel.disabled = false; }
+});
+
 const renameDialog = document.getElementById('rename-dialog');
 const renameInput = document.getElementById('rename-name');
 const renameError = document.getElementById('rename-error');

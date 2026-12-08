@@ -26,3 +26,21 @@ def test_dispatch_notification():
     connection.add_notification_handler(lambda method, params: received.append((method, params)))
     connection._dispatch({"method": "turn/completed", "params": {"x": 1}})
     assert received == [("turn/completed", {"x": 1})]
+
+
+def test_request_timeout_names_method_and_clears_pending():
+    from lan_codex_share.jsonrpc import JsonRpcTimeout
+    connection = JsonRpcConnection(StringIO(), StringIO())
+    with pytest.raises(JsonRpcTimeout, match='thread/resume.*超时'):
+        connection.request('thread/resume', {'secret': 'not-in-error'}, timeout=.001)
+    assert not connection._pending
+
+
+def test_failed_send_clears_pending():
+    class BrokenWriter:
+        def write(self, value):
+            raise BrokenPipeError('closed')
+    connection = JsonRpcConnection(StringIO(), BrokenWriter())
+    with pytest.raises(BrokenPipeError):
+        connection.request('thread/read', {})
+    assert not connection._pending

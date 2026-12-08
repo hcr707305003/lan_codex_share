@@ -36,6 +36,7 @@ class LanConfig:
     notify_on_task_complete: bool = False
     session_mode: str | None = None
     config_path: Path | None = None
+    session_init_workers: int = 4
 
     @property
     def public_origins(self) -> tuple[str, ...]:
@@ -84,6 +85,9 @@ def load_lan_config(path: str | Path) -> LanConfig:
     if app_server_port == port:
         raise LanConfigError("app_server_port 不能与 Web port 相同")
     timeout = float(data.get("turn_timeout_seconds", 1800))
+    session_init_workers = data.get('session_init_workers', 4)
+    if type(session_init_workers) is not int or session_init_workers < 1:
+        raise LanConfigError('session_init_workers 必须是大于 0 的整数')
     if timeout <= 0:
         raise LanConfigError("turn_timeout_seconds 必须大于 0")
     max_image_bytes = int(data.get("max_image_bytes", 10 * 1024 * 1024))
@@ -166,6 +170,7 @@ def load_lan_config(path: str | Path) -> LanConfig:
         host=host,
         port=port,
         app_server_port=app_server_port,
+        session_init_workers=session_init_workers,
         turn_timeout_seconds=timeout,
         max_image_bytes=max_image_bytes,
         max_images=max_images,

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import queue
 import threading
+import time
 from typing import Any, Iterable
 from .project_profiles import project_key
 
@@ -19,8 +21,12 @@ class LanSessionHub:
         catalog_client=None,
         service_factory=None,
         refresh_seconds: float = 5.0,
+        session_init_workers: int = 4,
     ):
         self._services = list(services)
+        if type(session_init_workers) is not int or session_init_workers < 1:
+            raise ValueError('session_init_workers 必须是大于 0 的整数')
+        self._session_init_workers = session_init_workers
         self._catalog_client = catalog_client
         self._service_factory = service_factory
         self._catalog_mode = catalog_client is not None or service_factory is not None
@@ -153,18 +159,52 @@ class LanSessionHub:
             self._refresh_thread.start()
             self._restore_tasks()
             return
+        completed = 0
+        def initialize(service):
+            nonlocal completed
+            started = time.monotonic()
+            expected_id = service.thread_id
+            error = None
+            try:
+                getattr(service, 'start_for_hub', service.start)()
+                if expected_id and service.thread_id != expected_id:
+                    raise ValueError('恢复后的 Session ID 与配置不一致')
+            except Exception as exc:
+                error = str(exc).strip() or type(exc).__name__
+                try:
+                    service.close()
+                except Exception:
+                    pass
+                service.thread_id = expected_id
+            with self._lock:
+                completed += 1
+                if self.logger:
+                    self.logger.info('共享会话加载 %s/%s：%s %s（%.2f 秒）', completed,
+                        len(self._services), service.thread_id or '自动会话',
+                        f'失败：{error}' if error is not None else '就绪', time.monotonic() - started)
+            return error
+
+        if len(self._services) > 1:
+            with ThreadPoolExecutor(max_workers=min(self._session_init_workers, len(self._services)),
+                                    thread_name_prefix='lan-session-start') as pool:
+                errors = list(pool.map(initialize, self._services))
+        else:
+            errors = [initialize(service) for service in self._services]
         mapped: dict[str, Any] = {}
-        for service in self._services:
-            service.start()
+        failed = {}
+        for service, error in zip(self._services, errors):
             thread_id = str(service.thread_id or "").strip()
             if not thread_id:
-                raise ValueError("Session 服务启动后未返回 Session ID")
+                raise ValueError(error or "Session 服务启动后未返回 Session ID")
             if thread_id in mapped:
                 raise ValueError(f"Session ID 重复：{thread_id}")
             mapped[thread_id] = service
+            if error is not None:
+                failed[thread_id] = f'会话加载失败：{error}'
         with self._lock:
             self._services_by_id = mapped
-            self._default_session_id = next(iter(mapped), None)
+            self._session_errors.update(failed)
+            self._default_session_id = next((sid for sid in mapped if sid not in failed), next(iter(mapped), None))
         self._restore_tasks()
         self._broadcast()
         if self.tasks and hasattr(self.tasks.client, 'list_threads'):
@@ -193,6 +233,8 @@ class LanSessionHub:
     def _service_locked(self, session_id: Any = None):
         selected = self.resolve_session_id(session_id)
         with self._lock:
+            if selected in self._session_errors and selected in self._services_by_id:
+                raise ValueError(self._session_errors[selected])
             service = self._services_by_id.get(selected)
         if service is not None:
             return selected, service
@@ -211,7 +253,7 @@ class LanSessionHub:
                     raise ValueError(metadata['error'])
                 service = factory(metadata)
                 service.add_change_handler(self._service_changed)
-                service.start()
+                getattr(service, 'start_for_hub', service.start)()
                 actual_id = str(service.thread_id or "").strip()
                 if actual_id != selected:
                     raise ValueError("恢复后的 Session ID 与目录不一致")
@@ -249,8 +291,15 @@ class LanSessionHub:
             with self._lock:
                 if self._default_session_id is None:
                     return self._empty_snapshot()
-        selected, service = self._service(session_id)
+        selected = self.resolve_session_id(session_id)
+        with self._lock:
+            error = self._session_errors.get(selected)
+            service = self._services_by_id.get(selected) if error is not None else None
+        if service is None:
+            selected, service = self._service(session_id)
         snapshot = service.snapshot() if history_limit is None else service.snapshot(history_limit=history_limit, before=before)
+        if error is not None:
+            snapshot.update(connection='disconnected', status='reconnecting', last_error=error)
         snapshot['thread'] = dict(snapshot.get('thread') or {})
         self._apply_name(selected, snapshot['thread'])
         snapshot["selected_session_id"] = selected
@@ -335,6 +384,9 @@ class LanSessionHub:
             if self._fixed_ids is not None and thread_id not in self._fixed_ids:
                 continue
             value = deepcopy(service.summary())
+            with self._lock:
+                if thread_id in self._session_errors:
+                    value.update(connection='error', error=self._session_errors[thread_id])
             self._apply_name(thread_id, value, summary=True)
             value["thread_id"] = thread_id
             summaries.append(value)
@@ -500,6 +552,9 @@ class LanSessionHub:
             name = service.rename_session(name)
             self._refresh_names([{'id': selected, 'name': name}])
         return name
+
+    def compact_session(self, session_id, source_ip):
+        return self._service(session_id)[1].compact_session(source_ip)
 
     def cancel_queued(self, session_id: Any, message_id: str, source_ip: str) -> bool:
         return self._service(session_id)[1].cancel_queued(message_id, source_ip)

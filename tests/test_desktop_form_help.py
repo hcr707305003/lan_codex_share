@@ -15,6 +15,22 @@ def settle(app):
         app.processEvents()
 
 
+def test_session_init_workers_form_defaults_and_edits_without_losing_fields(app, tmp_path):
+    import tomllib
+    lan = tmp_path / 'lan_config.toml'
+    lan.write_text('workspace="."\npassword="keep-me"\n', encoding='utf-8')
+    page = ConfigPage(lan, DesktopSettings(lan))
+    try:
+        assert page.editors['session_init_workers'].text() == '4'
+        page.field_changed('session_init_workers', 'int', '2')
+        page.apply_form()
+        data = tomllib.loads(page.raw.toPlainText())
+        assert data['session_init_workers'] == 2
+        assert data['password'] == 'keep-me'
+    finally:
+        page.close()
+
+
 @pytest.fixture(scope='module')
 def app():
     return QApplication.instance() or QApplication([])

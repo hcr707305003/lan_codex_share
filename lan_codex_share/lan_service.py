@@ -54,6 +54,28 @@ class LanChatService:
             self.codex.add_thread_state_handler(lambda _busy: self._broadcast())
 
     def start(self) -> None:
+        self._start(defer_models=False)
+
+    def start_for_hub(self) -> None:
+        self._start(defer_models=True)
+
+    def _load_models(self) -> None:
+        if not hasattr(self.codex, 'list_models') or self._stop.is_set():
+            return
+        try:
+            catalog = self.codex.list_models()
+            if not self._stop.is_set():
+                with self._model_lock:
+                    self._model_catalog = catalog if isinstance(catalog, list) else []
+                self._broadcast()
+        except Exception as exc:
+            if self.logger and not self._stop.is_set():
+                self.logger.warning('Cannot load Codex model catalog: %s', type(exc).__name__)
+        finally:
+            if self._stop.is_set():
+                self.codex.close()
+
+    def _start(self, *, defer_models):
         if self._worker.is_alive():
             return
         self.projection.set_connection("connecting")
@@ -66,14 +88,8 @@ class LanChatService:
             self.thread_id = str(thread["id"])
             self.projection.replace_thread(thread)
             self.projection.set_connection("connected")
-            if hasattr(self.codex, "list_models"):
-                try:
-                    catalog = self.codex.list_models()
-                    with self._model_lock:
-                        self._model_catalog = catalog if isinstance(catalog, list) else []
-                except Exception as exc:
-                    if self.logger:
-                        self.logger.warning("Cannot load Codex model catalog: %s", type(exc).__name__)
+            if not defer_models:
+                self._load_models()
             settings = getattr(self.codex, "model_settings", None)
             if isinstance(settings, dict):
                 with self._model_lock:
@@ -87,6 +103,8 @@ class LanChatService:
             raise
         self._stop.clear()
         self._worker.start()
+        if defer_models:
+            threading.Thread(target=self._load_models, name='lan-model-catalog', daemon=True).start()
         self._broadcast()
 
     def snapshot(self, history_limit: int | None = None, before: str | None = None) -> dict[str, Any]:
@@ -118,6 +136,20 @@ class LanChatService:
         self._broadcast()
         with self._model_lock:
             return self.local_models.merge(self._model_catalog)
+
+    def compact_session(self, source_ip: str) -> bool:
+        with self._queued_lock:
+            if self._released or not self.thread_id:
+                raise ValueError('会话已释放或尚未连接，请先重新连接')
+            if getattr(self, '_history_editing', False) or self._active.is_set() or self._queued_tasks or bool(getattr(self.codex, 'thread_busy', False)):
+                raise ValueError('请等待当前任务、队列和历史编辑结束后再压缩')
+            try:
+                self.codex.compact_thread()
+            except Exception as exc:
+                raise ValueError(str(exc) or type(exc).__name__) from exc
+        self._last_notice = f'{source_ip} 已请求 Codex 压缩当前会话上下文，进度将实时同步。'
+        self._broadcast()
+        return True
 
     def rename_session(self, name: str) -> str:
         if self._released or not self.thread_id:

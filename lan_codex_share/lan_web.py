@@ -823,6 +823,9 @@ class LanRequestHandler(BaseHTTPRequestHandler):
                 reconnected = self.app.service.reconnect_session(session_id, source_ip)
                 self._json(HTTPStatus.OK, {"reconnected": reconnected})
                 return
+            if path == '/api/session/compact':
+                self._json(HTTPStatus.OK, {'started': self.app.service.compact_session(session_id, source_ip)})
+                return
             if path == "/api/resync":
                 self._json(HTTPStatus.OK, {"resynced": self.app.service.resync(session_id, source_ip)})
                 return

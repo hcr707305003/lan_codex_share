@@ -19,6 +19,13 @@ class JsonRpcClosed(RuntimeError):
     pass
 
 
+class JsonRpcTimeout(TimeoutError):
+    def __init__(self, method: str, timeout: float):
+        super().__init__(f'Codex 请求 {method} 等待 {timeout:g} 秒未返回（超时）')
+        self.method = method
+        self.timeout = timeout
+
+
 class JsonRpcConnection:
     def __init__(self, reader: TextIO, writer: TextIO, logger: logging.Logger | None = None):
         self.reader = reader
@@ -50,9 +57,12 @@ class JsonRpcConnection:
             self._next_id += 1
             future: Future[Any] = Future()
             self._pending[request_id] = future
-        self._send({"method": method, "id": request_id, "params": params})
         try:
-            return future.result(timeout=timeout)
+            self._send({"method": method, "id": request_id, "params": params})
+            try:
+                return future.result(timeout=timeout)
+            except TimeoutError as exc:
+                raise JsonRpcTimeout(method, timeout) from exc
         finally:
             with self._state_lock:
                 self._pending.pop(request_id, None)
