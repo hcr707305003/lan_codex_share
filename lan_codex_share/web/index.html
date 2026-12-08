@@ -147,6 +147,7 @@
               <button type="button" id="resync"><svg><use href="#i-refresh"></use></svg><span>重新同步</span></button>
               <button type="button" id="release-session" class="warning"><svg><use href="#i-unlink"></use></svg><span>移出共享并释放</span></button>
               <button type="button" id="reconnect-session" hidden><svg><use href="#i-link"></use></svg><span>重新连接 Session</span></button>
+              <button type="button" id="reset-session"><svg><use href="#i-refresh"></use></svg><span>重置会话连接</span></button>
               <button type="button" id="cancel" class="danger"><svg><use href="#i-stop"></use></svg><span>取消当前任务</span></button>
             </div>
           </div>
@@ -339,6 +340,15 @@
       <p>复制当前完整聊天历史到同一项目的新会话，名称加“（分叉）”。创建后加入共享任务，并可在 Codex 客户端继续。原会话保持不变；请先等待任务和队列完成。</p>
       <p id="fork-status" class="task-message" role="status"></p>
       <footer><button id="fork-cancel" type="button">取消</button><button id="fork-save" class="task-primary" type="submit">创建并打开</button></footer>
+    </form>
+  </dialog>
+  <dialog id="reset-dialog" class="task-dialog" aria-labelledby="reset-title">
+    <form id="reset-form">
+      <h2 id="reset-title">重置会话连接</h2>
+      <p id="reset-source"></p>
+      <p>清理已释放或加载失败会话的旧连接，重新连接同一个 Codex Session。保留聊天历史、会话 ID 和共享配置；不会修复原生历史文件。</p>
+      <p id="reset-status" class="task-message" role="status"></p>
+      <footer><button id="reset-cancel" type="button">取消</button><button id="reset-save" class="task-primary" type="submit">重置并连接</button></footer>
     </form>
   </dialog>
   <dialog id="compact-dialog" class="task-dialog" aria-labelledby="compact-title">

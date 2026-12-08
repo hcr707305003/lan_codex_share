@@ -4,7 +4,7 @@
 
 同一个 Web 端口还可动态反代本机和局域网 HTTP 服务，无需为每个服务添加子域名或配置条目。
 
-[下载版本包](https://github.com/hcr707305003/lan_codex_share/releases/latest) · [配置示例](lan_config.example.toml) · [v0.6.5 更新说明](docs/releases/v0.6.5.md)
+[下载版本包](https://github.com/hcr707305003/lan_codex_share/releases/latest) · [配置示例](lan_config.example.toml) · [v0.6.6 更新说明](docs/releases/v0.6.6.md)
 
 **公网部署请设置项目密码，并且只代理可信服务。无密码不是只读：访问者可以发送 Codex 任务、读取授权文件并操作可达的内网服务。**
 
@@ -438,6 +438,8 @@ http://192.168.1.20:9000/proxy/localhost:1122/
 只有不超过 2 MiB 的未压缩 HTML/CSS/JSON 会缓冲适配；其他内容保持流式透传。不批量替换 JavaScript，JSON 只替换上述完整资源 URL，不重新序列化业务数字。严格 CSP、资源完整性校验、前端路由 base、Worker、JavaScript 直接设置 Cookie 或动态导航等场景可能仍需应用侧适配。不会取消目标应用的 CSP 或原有权限限制，也不保证所有 Web 应用零配置兼容。
 
 ## 故障排查
+
+仍在共享列表中的会话若已释放或加载失败，可在右上角“…”选择 **重置会话连接**，确认后重新接管同一 Session，保留聊天历史、ID 和共享配置。任务、排队消息或历史编辑尚未结束时禁止重置；原生历史文件仍有问题时会显示原因，不会覆盖历史。已移出共享的会话需先重新加入。
 
 长会话启动使用 Codex 原生历史分页，恢复会话时先取元信息，再按时间顺序加载全部历史，避免单次整段传输。每页记录已读取轮次；不支持分页的旧版 Codex 会回退到原有读取方式。超时错误会显示具体请求方法和等待秒数。
 

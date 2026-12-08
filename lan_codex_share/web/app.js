@@ -1432,6 +1432,7 @@ function render(snapshot) {
   releaseSessionButton.disabled = !threadId || processing || queueSize > 0;
   reconnectSessionButton.hidden = true;
   reconnectSessionButton.disabled = !released;
+  document.getElementById('reset-session').disabled = !threadId || processing || queueSize > 0 || connection === 'connected';
   resyncButton.disabled = released || processing;
   cancelButton.disabled = released;
   input.disabled = released || !threadId;
@@ -2142,6 +2143,38 @@ document.getElementById('fork-form').addEventListener('submit', async event => {
 });
 
 // Capture the session at dialog open: switching tabs must never change the target.
+const resetDialog = document.getElementById('reset-dialog');
+const resetSave = document.getElementById('reset-save');
+const resetCancel = document.getElementById('reset-cancel');
+const resetStatus = document.getElementById('reset-status');
+let resetTarget = null, resetSaving = false;
+document.getElementById('reset-session').addEventListener('click', () => {
+  closeMenu();
+  if (!selectedSessionId || resetSaving) return;
+  resetTarget = selectedSessionId;
+  document.getElementById('reset-source').textContent = latestSnapshot?.thread?.name || threadTitle.textContent;
+  resetStatus.textContent = '';
+  resetDialog.showModal(); resetCancel.focus();
+});
+resetCancel.addEventListener('click', () => { if (!resetSaving) resetDialog.close(); });
+resetDialog.addEventListener('cancel', event => { if (resetSaving) event.preventDefault(); });
+document.getElementById('reset-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (resetSaving || !resetTarget) return;
+  const target = resetTarget;
+  resetSaving = true; resetSave.disabled = resetCancel.disabled = true;
+  resetStatus.textContent = '正在重建会话连接并同步历史…';
+  try {
+    const result = await mutateForSession('/api/session/reset', target, {confirmed:true});
+    resetDialog.close();
+    if (selectedSessionId === target) {
+      setNotice(result.reset ? '会话已重置并重新连接。' : '当前会话已连接，无需重置。');
+      await refresh();
+    }
+  } catch (error) { resetStatus.textContent = error.message || '重置失败'; }
+  finally { resetSaving = false; resetSave.disabled = resetCancel.disabled = false; }
+});
+
 const compactDialog = document.getElementById('compact-dialog');
 const compactSave = document.getElementById('compact-save');
 const compactCancel = document.getElementById('compact-cancel');

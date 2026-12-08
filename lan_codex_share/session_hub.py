@@ -587,6 +587,63 @@ class LanSessionHub:
         with self._service_create_lock:
             return self._service(session_id)[1].reconnect_session(source_ip)
 
+    def reset_session(self, session_id, source_ip):
+        with self._service_create_lock:
+            selected = self.resolve_session_id(session_id)
+            editor = getattr(self, 'history_editor', None)
+            if editor is not None and editor.is_busy(selected):
+                raise ValueError('当前会话正在清理历史，请等待结束后再重置')
+            with self._lock:
+                old = self._services_by_id.get(selected)
+                failed = selected in self._session_errors
+                metadata = deepcopy(self._added_by_id.get(selected) or self._catalog_by_id.get(selected))
+            if old is not None:
+                summary = old.summary()
+                if summary.get('status') == 'processing' or summary.get('queue_size'):
+                    raise ValueError('请等待当前任务和队列结束后再重置')
+                if summary.get('connection') == 'connected' and not failed:
+                    return False
+            factory = self._added_factory or self._service_factory
+            if factory is None:
+                raise ValueError('当前服务不支持重建会话连接')
+            fresh = None
+            retired = False
+            try:
+                if self.tasks is not None:
+                    metadata = self.tasks.client.read_thread_metadata(selected)
+                if not metadata or metadata.get('id') != selected:
+                    raise ValueError('无法取得原会话信息，请刷新后重试')
+                if old is not None:
+                    old.release_session(source_ip)  # Atomically recheck its active queue.
+                    retired = True
+                    old.close()
+                fresh = factory(metadata)
+                fresh.add_change_handler(self._service_changed)
+                getattr(fresh, 'start_for_hub', fresh.start)()
+                if fresh.thread_id != selected:
+                    raise ValueError('重置后 Session ID 与原会话不一致')
+            except Exception as exc:
+                if fresh is not None:
+                    try:
+                        fresh.close()
+                    except Exception:
+                        pass
+                message = f'重置会话连接失败：{str(exc).strip() or type(exc).__name__}'
+                if old is not None and not retired and old.summary().get('status') == 'processing':
+                    raise ValueError(message) from exc
+                with self._lock:
+                    self._session_errors[selected] = message
+                self._broadcast()
+                raise ValueError(message) from exc
+            with self._lock:
+                self._services_by_id[selected] = fresh
+                self._services = [fresh if service is old else service for service in self._services]
+                self._session_errors.pop(selected, None)
+                if selected in self._added_by_id:
+                    self._added_by_id[selected] = deepcopy(metadata)
+            self._broadcast()
+            return True
+
     def resync(self, session_id: Any, source_ip: str) -> bool:
         return self._service(session_id)[1].resync(source_ip)
 

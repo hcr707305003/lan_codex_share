@@ -823,6 +823,11 @@ class LanRequestHandler(BaseHTTPRequestHandler):
                 reconnected = self.app.service.reconnect_session(session_id, source_ip)
                 self._json(HTTPStatus.OK, {"reconnected": reconnected})
                 return
+            if path == '/api/session/reset':
+                if payload.get('confirmed') is not True:
+                    raise ValueError('请确认重置会话连接')
+                self._json(HTTPStatus.OK, {'reset': self.app.service.reset_session(session_id, source_ip)})
+                return
             if path == '/api/session/compact':
                 self._json(HTTPStatus.OK, {'started': self.app.service.compact_session(session_id, source_ip)})
                 return
